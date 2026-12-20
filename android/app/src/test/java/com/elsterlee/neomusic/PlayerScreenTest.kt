@@ -3,9 +3,13 @@ package com.elsterlee.neomusic
 import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +52,34 @@ class PlayerScreenTest {
 
     @After fun release() {
         if (::playback.isInitialized) compose.runOnUiThread { playback.close() }
+    }
+
+    @Test fun shortDragSpringsBackAndLongDragDismisses() {
+        showPlayer()
+        val handle = compose.onNodeWithContentDescription("收起播放器")
+        val before = handle.fetchSemanticsNode().boundsInRoot
+        handle.performTouchInput { swipe(center, center + Offset(0f, height * 1.5f), 450) }
+        compose.waitForIdle()
+        assertFalse(dismissed)
+        assertTrue((handle.fetchSemanticsNode().boundsInRoot.center - before.center).getDistance() < 1f)
+        handle.performTouchInput { swipe(center, center + Offset(0f, height * 4f), 550) }
+        compose.runOnIdle { assertTrue(dismissed) }
+    }
+
+    @Test fun playButtonAndQueueFollowTrackChanges() {
+        showPlayer()
+        compose.onNodeWithContentDescription("暂停").assertExists()
+        compose.runOnIdle { state.value = state.value.copy(playing = false) }
+        compose.onNodeWithContentDescription("播放").assertIsDisplayed()
+        compose.onNodeWithContentDescription("暂停").assertDoesNotExist()
+        compose.onNodeWithContentDescription("播放队列").performClick()
+        compose.runOnIdle { state.value = state.value.copy(index = 1, track = second, playing = true) }
+        compose.onNodeWithContentDescription("暂停").assertIsDisplayed()
+        compose.onAllNodesWithText(second.title).assertCountEquals(2)
+        compose.onNodeWithContentDescription("隐藏队列").performClick()
+        compose.onNode(SemanticsMatcher("album opens lyrics") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == "切换歌词"
+        }).assertIsDisplayed()
     }
 
     @Test fun togglesFavoriteAndShowsMixedQueue() {
