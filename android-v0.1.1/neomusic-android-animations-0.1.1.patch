@@ -1,0 +1,635 @@
+diff --git a/android/README.md b/android/README.md
+index ae03ab4..c84cfaa 100644
+--- a/android/README.md
++++ b/android/README.md
+@@ -1,6 +1,6 @@
+ # NeoMusic for Android
+ 
+-基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.0。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
++基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.1。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
+ 
+ ## 上手
+ 
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index f63473a..6e70349 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId 'com.elsterlee.neomusic'
+         minSdk 26
+         targetSdk 35
+-        versionCode 1
+-        versionName '0.1.0'
++        versionCode 2
++        versionName '0.1.1'
+     }
+     buildFeatures { compose true }
+     compileOptions {
+diff --git a/android/app/src/main/java/com/elsterlee/neomusic/Components.kt b/android/app/src/main/java/com/elsterlee/neomusic/Components.kt
+index 0875d24..e4eb23e 100644
+--- a/android/app/src/main/java/com/elsterlee/neomusic/Components.kt
++++ b/android/app/src/main/java/com/elsterlee/neomusic/Components.kt
+@@ -1,5 +1,19 @@
+ package com.elsterlee.neomusic
+ 
++import androidx.compose.animation.AnimatedContent
++import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.FastOutSlowInEasing
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.animation.expandVertically
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.scaleIn
++import androidx.compose.animation.scaleOut
++import androidx.compose.animation.shrinkVertically
++import androidx.compose.animation.togetherWith
+ import androidx.compose.foundation.*
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.shape.CircleShape
+@@ -181,28 +195,61 @@ fun Failed(retry: () -> Unit) {
+ fun FloatingControls(model: MusicModel, state: PlaybackState) {
+     val background = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f)
+     val blue = if (isSystemInDarkTheme()) Color(0xFF70BCFF) else Color(0xFF0071DE)
++    var lastTrack by remember { mutableStateOf(state.track) }
++    if (state.track != null) lastTrack = state.track
+     Column(
+         Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Paper.copy(0f), Paper.copy(.9f), Paper)))
+             .padding(horizontal = Inset, vertical = 10.dp),
+         horizontalAlignment = Alignment.CenterHorizontally,
+         verticalArrangement = Arrangement.spacedBy(7.dp),
+     ) {
+-        state.track?.let { track ->
+-            Surface(
+-                onClick = { model.playerVisible = true }, shape = CircleShape,
+-                modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth(), color = background,
+-                border = BorderStroke(.5.dp, Muted.copy(.16f)), shadowElevation = 6.dp,
+-            ) {
+-                Row(Modifier.height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+-                    Cover(track.artwork, track.title, Modifier.size(37.dp).clip(RoundedCornerShape(9.dp)))
+-                    Spacer(Modifier.width(10.dp))
+-                    TextPair(track.title, track.artist, Modifier.weight(1f))
+-                    IconButton(model.playback::toggle) {
+-                        if (state.buffering) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+-                        else Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+-                            if (state.playing) "暂停" else "播放", Modifier.size(30.dp))
++        AnimatedVisibility(
++            visible = state.track != null,
++            enter = expandVertically(
++                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
++                expandFrom = Alignment.Bottom,
++            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
++            exit = shrinkVertically(
++                animationSpec = tween(180, easing = FastOutSlowInEasing),
++                shrinkTowards = Alignment.Bottom,
++            ) + fadeOut(tween(140)),
++        ) {
++            lastTrack?.let { track ->
++                Surface(
++                    onClick = { model.playerVisible = true }, shape = CircleShape,
++                    modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth(), color = background,
++                    border = BorderStroke(.5.dp, Muted.copy(.16f)), shadowElevation = 6.dp,
++                ) {
++                    Row(Modifier.height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
++                        Cover(track.artwork, track.title, Modifier.size(37.dp).clip(RoundedCornerShape(9.dp)))
++                        Spacer(Modifier.width(10.dp))
++                        TextPair(track.title, track.artist, Modifier.weight(1f))
++                        IconButton(model.playback::toggle) {
++                            if (state.buffering) {
++                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
++                            } else {
++                                AnimatedContent(
++                                    targetState = state.playing,
++                                    transitionSpec = {
++                                        (fadeIn(tween(160, easing = FastOutSlowInEasing)) +
++                                            scaleIn(
++                                                initialScale = 0.65f,
++                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
++                                            )) togetherWith
++                                            (fadeOut(tween(100)) + scaleOut(targetScale = 0.7f, animationSpec = tween(100)))
++                                    },
++                                    label = "miniPlayPause",
++                                ) { playing ->
++                                    Icon(
++                                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
++                                        if (playing) "暂停" else "播放",
++                                        Modifier.size(30.dp),
++                                    )
++                                }
++                            }
++                        }
++                        IconButton(model.playback::next) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(30.dp)) }
+                     }
+-                    IconButton(model.playback::next) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(30.dp)) }
+                 }
+             }
+         }
+@@ -213,10 +260,24 @@ fun FloatingControls(model: MusicModel, state: PlaybackState) {
+             Row(Modifier.padding(5.dp)) {
+                 Tab.entries.forEach { tab ->
+                     val selected = model.tab == tab
+-                    val tint = if (selected) blue else MaterialTheme.colorScheme.onSurface
++                    val tint by animateColorAsState(
++                        targetValue = if (selected) blue else MaterialTheme.colorScheme.onSurface,
++                        animationSpec = tween(220, easing = FastOutSlowInEasing),
++                        label = "tabTint",
++                    )
++                    val pill by animateColorAsState(
++                        targetValue = if (selected) Muted.copy(.12f) else Color.Transparent,
++                        animationSpec = tween(220, easing = FastOutSlowInEasing),
++                        label = "tabPill",
++                    )
++                    val iconScale by animateFloatAsState(
++                        targetValue = if (selected) 1.05f else 1f,
++                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
++                        label = "tabScale",
++                    )
+                     Column(
+                         Modifier.weight(1f).clip(CircleShape)
+-                            .background(if (selected) Muted.copy(.12f) else Color.Transparent)
++                            .background(pill)
+                             .clickable(role = Role.Tab) { model.select(tab) }
+                             .semantics { this.selected = selected }
+                             .padding(vertical = 6.dp),
+@@ -226,7 +287,7 @@ fun FloatingControls(model: MusicModel, state: PlaybackState) {
+                             Tab.HOME -> Icons.Rounded.Home
+                             Tab.LIBRARY -> Icons.Rounded.LibraryMusic
+                             Tab.SEARCH -> Icons.Rounded.Search
+-                        }, null, Modifier.size(25.dp), tint = tint)
++                        }, null, Modifier.size(25.dp).scale(iconScale), tint = tint)
+                         Text(tab.title, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+                     }
+                 }
+diff --git a/android/app/src/main/java/com/elsterlee/neomusic/MainActivity.kt b/android/app/src/main/java/com/elsterlee/neomusic/MainActivity.kt
+index d8faf97..4769784 100644
+--- a/android/app/src/main/java/com/elsterlee/neomusic/MainActivity.kt
++++ b/android/app/src/main/java/com/elsterlee/neomusic/MainActivity.kt
+@@ -6,6 +6,18 @@ import androidx.activity.compose.BackHandler
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.viewModels
++import androidx.compose.animation.AnimatedContent
++import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.core.FastOutLinearInEasing
++import androidx.compose.animation.core.FastOutSlowInEasing
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.slideInVertically
++import androidx.compose.animation.slideOutVertically
++import androidx.compose.animation.togetherWith
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.material3.*
+@@ -15,6 +27,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.unit.IntOffset
+ import androidx.compose.ui.unit.dp
+ import androidx.core.view.WindowCompat
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -69,25 +82,53 @@ private fun NeoMusic(model: MusicModel) {
+                 val fullscreen = page is Page.Login || page is Page.Notice
+                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                     Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+-                        when (page) {
+-                            null -> savedTabs.SaveableStateProvider(model.tab.name) {
+-                                when (model.tab) {
+-                                    Tab.HOME -> HomeScreen(model, library)
+-                                    Tab.LIBRARY -> LibraryScreen(model, library)
+-                                    Tab.SEARCH -> SearchScreen(model, library)
++                        AnimatedContent(
++                            targetState = page to model.tab,
++                            transitionSpec = {
++                                val fade = tween<Float>(220, easing = FastOutSlowInEasing)
++                                fadeIn(fade) togetherWith fadeOut(tween(150, easing = FastOutLinearInEasing))
++                            },
++                            label = "route",
++                        ) { (targetPage, targetTab) ->
++                            when (targetPage) {
++                                null -> savedTabs.SaveableStateProvider(targetTab.name) {
++                                    when (targetTab) {
++                                        Tab.HOME -> HomeScreen(model, library)
++                                        Tab.LIBRARY -> LibraryScreen(model, library)
++                                        Tab.SEARCH -> SearchScreen(model, library)
++                                    }
+                                 }
++                                Page.Account -> AccountScreen(model)
++                                Page.Login -> LoginScreen(model)
++                                is Page.Notice -> NoticeScreen(model, targetPage)
++                                is Page.Groups -> GroupScreen(model, library, targetPage.albums)
++                                is Page.Collection -> key(targetPage) { CollectionScreen(model, library, targetPage) }
+                             }
+-                            Page.Account -> AccountScreen(model)
+-                            Page.Login -> LoginScreen(model)
+-                            is Page.Notice -> NoticeScreen(model, page)
+-                            is Page.Groups -> GroupScreen(model, library, page.albums)
+-                            is Page.Collection -> key(page) { CollectionScreen(model, library, page) }
+                         }
+                     }
+-                    if (!fullscreen) Box(Modifier.align(Alignment.BottomCenter)) { FloatingControls(model, state) }
++                    AnimatedVisibility(
++                        visible = !fullscreen,
++                        modifier = Modifier.align(Alignment.BottomCenter),
++                        enter = slideInVertically(
++                            spring(dampingRatio = 0.86f, stiffness = 380f),
++                        ) { it / 2 } + fadeIn(tween(200, easing = FastOutSlowInEasing)),
++                        exit = slideOutVertically(
++                            tween(180, easing = FastOutLinearInEasing),
++                        ) { it / 2 } + fadeOut(tween(140)),
++                    ) {
++                        FloatingControls(model, state)
++                    }
+                     if (model.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                 }
+-                if (player) {
++                AnimatedVisibility(
++                    visible = player,
++                    enter = slideInVertically(
++                        spring<IntOffset>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
++                    ) { it } + fadeIn(tween(220, easing = FastOutSlowInEasing)),
++                    exit = slideOutVertically(
++                        spring<IntOffset>(dampingRatio = 0.94f, stiffness = 420f),
++                    ) { it } + fadeOut(tween(180, easing = FastOutLinearInEasing)),
++                ) {
+                     PlayerScreen(
+                         state, model.playback, library.favorites.any { it.id == state.track?.id },
+                         onFavorite = { state.track?.let { model.edit { toggleFavorite(it) } } },
+diff --git a/android/app/src/main/java/com/elsterlee/neomusic/PlayerScreen.kt b/android/app/src/main/java/com/elsterlee/neomusic/PlayerScreen.kt
+index a2b6046..17b14cf 100644
+--- a/android/app/src/main/java/com/elsterlee/neomusic/PlayerScreen.kt
++++ b/android/app/src/main/java/com/elsterlee/neomusic/PlayerScreen.kt
+@@ -3,14 +3,26 @@ package com.elsterlee.neomusic
+ import android.graphics.Bitmap
+ import android.graphics.drawable.BitmapDrawable
+ import androidx.activity.compose.BackHandler
++import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.Crossfade
+ import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.FastOutSlowInEasing
++import androidx.compose.animation.core.animateDpAsState
+ import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.scaleIn
++import androidx.compose.animation.scaleOut
++import androidx.compose.animation.togetherWith
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.gestures.detectVerticalDragGestures
++import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.interaction.collectIsDraggedAsState
++import androidx.compose.foundation.interaction.collectIsPressedAsState
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.itemsIndexed
+@@ -33,6 +45,7 @@ import androidx.compose.ui.draw.shadow
+ import androidx.compose.ui.graphics.*
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.input.pointer.util.VelocityTracker
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.selected
+@@ -49,6 +62,7 @@ import coil.request.ImageRequest
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import kotlin.math.abs
+ 
+@@ -74,16 +88,55 @@ fun PlayerScreen(
+     BackHandler { if (pane == Pane.Album) onClose() else pane = Pane.Album }
+ 
+     val close by rememberUpdatedState(onClose)
++    val scope = rememberCoroutineScope()
++    val dragOffsetY = remember { Animatable(0f) }
+     val dismiss = Modifier.pointerInput(Unit) {
+-        var distance = 0f
++        val tracker = VelocityTracker()
++        val thresholdPx = 110.dp.toPx()
++        val flingVelocityPx = 900.dp.toPx()
+         detectVerticalDragGestures(
+-            onDragStart = { distance = 0f },
+-            onVerticalDrag = { _, delta -> distance += delta },
+-            onDragEnd = { if (distance > 72.dp.toPx()) close() },
++            onDragStart = { tracker.resetTracking() },
++            onVerticalDrag = { change, delta ->
++                tracker.addPosition(change.uptimeMillis, change.position)
++                scope.launch {
++                    val next = (dragOffsetY.value + delta).coerceAtLeast(0f)
++                    dragOffsetY.snapTo(next)
++                }
++            },
++            onDragCancel = {
++                scope.launch {
++                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
++                }
++            },
++            onDragEnd = {
++                val velocityY = tracker.calculateVelocity().y
++                if (dragOffsetY.value > thresholdPx || velocityY > flingVelocityPx) {
++                    close()
++                } else {
++                    scope.launch {
++                        dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
++                    }
++                }
++            },
+         )
+     }
+     CompositionLocalProvider(LocalContentColor provides Color.White) {
+-        Box(Modifier.fillMaxSize().then(dismiss)) {
++        Box(
++            Modifier.fillMaxSize()
++                .graphicsLayer {
++                    val offset = dragOffsetY.value
++                    val progress = (offset / 900f).coerceIn(0f, 1f)
++                    translationY = offset
++                    val s = 1f - 0.04f * progress
++                    scaleX = s
++                    scaleY = s
++                    if (offset > 0f) {
++                        shape = RoundedCornerShape((28f * progress).dp)
++                        clip = true
++                    }
++                }
++                .then(dismiss),
++        ) {
+             Backdrop(track.artwork)
+             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                 val wide = maxWidth > maxHeight && maxWidth >= 540.dp
+@@ -125,13 +178,29 @@ fun PlayerScreen(
+                                 }
+                             }
+                             if (panel || !wide) {
+-                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+-                                    when (pane) {
+-                                        Pane.Album -> art()
+-                                        Pane.Lyrics -> key(track.id, lyricsVersion) {
+-                                            LyricsPane(track, state.positionMs, playback::seek)
++                                AnimatedContent(
++                                    targetState = pane,
++                                    modifier = Modifier.fillMaxWidth().weight(1f),
++                                    contentAlignment = Alignment.Center,
++                                    transitionSpec = {
++                                        (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
++                                            scaleIn(
++                                                initialScale = 0.96f,
++                                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f),
++                                            )) togetherWith
++                                            (fadeOut(tween(150, easing = FastOutSlowInEasing)) +
++                                                scaleOut(targetScale = 0.97f, animationSpec = tween(150)))
++                                    },
++                                    label = "pane",
++                                ) { targetPane ->
++                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
++                                        when (targetPane) {
++                                            Pane.Album -> art()
++                                            Pane.Lyrics -> key(track.id, lyricsVersion) {
++                                                LyricsPane(track, state.positionMs, playback::seek)
++                                            }
++                                            Pane.Queue -> QueuePane(state, playback)
+                                         }
+-                                        Pane.Queue -> QueuePane(state, playback)
+                                     }
+                                 }
+                             }
+@@ -165,8 +234,8 @@ private fun Backdrop(artwork: String?) {
+             }
+         }
+     }
+-    val top by animateColorAsState(colors.first, tween(700), label = "top")
+-    val bottom by animateColorAsState(colors.second, tween(700), label = "bottom")
++    val top by animateColorAsState(colors.first, tween(900, easing = FastOutSlowInEasing), label = "top")
++    val bottom by animateColorAsState(colors.second, tween(900, easing = FastOutSlowInEasing), label = "bottom")
+     Spacer(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom))))
+ }
+ 
+@@ -186,13 +255,18 @@ private fun Bitmap.sample(half: Int): Color {
+ 
+ @Composable
+ private fun AlbumArt(track: Track, playing: Boolean, onClick: () -> Unit) {
+-    val scale by animateFloatAsState(if (playing) 1f else .9f, label = "cover")
++    val scale by animateFloatAsState(
++        targetValue = if (playing) 1f else .88f,
++        animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
++        label = "cover",
++    )
+     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+         val shape = RoundedCornerShape(14.dp)
+         Crossfade(
+-            track,
+-            Modifier.size(minOf(maxWidth, maxHeight)).scale(scale).shadow(18.dp, shape)
++            targetState = track,
++            modifier = Modifier.size(minOf(maxWidth, maxHeight)).scale(scale).shadow(18.dp, shape)
+                 .clip(shape).clickable(onClickLabel = "切换歌词", onClick = onClick),
++            animationSpec = tween(420, easing = FastOutSlowInEasing),
+             label = "album",
+         ) { song ->
+             Cover(song.artwork, song.title, Modifier.fillMaxSize())
+@@ -247,7 +321,12 @@ private fun Transport(state: PlaybackState, playback: Playback, compact: Boolean
+                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "播放进度" },
+                 thumb = { Spacer(Modifier.size(0.dp)) },
+                 track = {
+-                    Box(Modifier.fillMaxWidth().height(if (drag == null) 6.dp else 10.dp)
++                    val trackHeight by animateDpAsState(
++                        targetValue = if (drag == null) 6.dp else 11.dp,
++                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
++                        label = "progressHeight",
++                    )
++                    Box(Modifier.fillMaxWidth().height(trackHeight)
+                         .clip(CircleShape).background(Color.White.copy(.26f))) {
+                         Spacer(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White.copy(.88f)))
+                     }
+@@ -280,6 +359,7 @@ private fun Transport(state: PlaybackState, playback: Playback, compact: Boolean
+                 Action(
+                     if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                     if (state.playing) "暂停" else "播放", size = if (compact) 46.dp else 58.dp,
++                    morphIcon = true,
+                     onClick = playback::toggle,
+                 )
+             }
+@@ -310,14 +390,52 @@ private fun Modes(state: PlaybackState, playback: Playback, pane: Pane, onPane:
+ 
+ @Composable
+ private fun Action(
+-    icon: ImageVector, label: String, size: Dp = 25.dp, active: Boolean = false, onClick: () -> Unit,
++    icon: ImageVector,
++    label: String,
++    size: Dp = 25.dp,
++    active: Boolean = false,
++    morphIcon: Boolean = false,
++    onClick: () -> Unit,
+ ) {
+-    IconButton(onClick, Modifier.size(maxOf(48.dp, size + 8.dp))) {
++    val interactionSource = remember { MutableInteractionSource() }
++    val pressed by interactionSource.collectIsPressedAsState()
++    val scale by animateFloatAsState(
++        targetValue = if (pressed) 0.86f else 1f,
++        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
++        label = "actionScale",
++    )
++    val pillColor by animateColorAsState(
++        targetValue = if (active) Color.White.copy(.22f) else Color.Transparent,
++        animationSpec = tween(220, easing = FastOutSlowInEasing),
++        label = "actionPill",
++    )
++    IconButton(
++        onClick = onClick,
++        modifier = Modifier.size(maxOf(48.dp, size + 8.dp)).scale(scale),
++        interactionSource = interactionSource,
++    ) {
+         Box(
+-            Modifier.background(if (active) Color.White.copy(.22f) else Color.Transparent, RoundedCornerShape(9.dp))
++            Modifier.background(pillColor, RoundedCornerShape(9.dp))
+                 .padding(4.dp),
+         ) {
+-            Icon(icon, label, Modifier.size(size), tint = Color.White)
++            if (morphIcon) {
++                AnimatedContent(
++                    targetState = icon to label,
++                    transitionSpec = {
++                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
++                            scaleIn(
++                                initialScale = 0.65f,
++                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
++                            )) togetherWith
++                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.7f, animationSpec = tween(110)))
++                    },
++                    label = "iconMorph",
++                ) { (targetIcon, targetLabel) ->
++                    Icon(targetIcon, targetLabel, Modifier.size(size), tint = Color.White)
++                }
++            } else {
++                Icon(icon, label, Modifier.size(size), tint = Color.White)
++            }
+         }
+     }
+ }
+@@ -325,16 +443,21 @@ private fun Action(
+ @Composable
+ private fun QueuePane(state: PlaybackState, playback: Playback) {
+     val list = rememberLazyListState()
+-    LaunchedEffect(state.index) { list.scrollToItem(state.index.coerceAtLeast(0)) }
++    LaunchedEffect(state.index) { list.animateScrollToItem(state.index.coerceAtLeast(0)) }
+     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+         Text("播放队列  ·  ${state.queue.size} 首", fontWeight = FontWeight.SemiBold,
+             color = Color.White.copy(.8f), fontSize = 14.sp)
+         LazyColumn(Modifier.fillMaxSize(), state = list) {
+             itemsIndexed(state.queue) { index, song ->
+                 val current = index == state.index
++                val rowColor by animateColorAsState(
++                    targetValue = if (current) Color.White.copy(.14f) else Color.Transparent,
++                    animationSpec = tween(220, easing = FastOutSlowInEasing),
++                    label = "queueRow",
++                )
+                 Row(
+                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+-                        .background(if (current) Color.White.copy(.14f) else Color.Transparent)
++                        .background(rowColor)
+                         .clickable { playback.jump(index) }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                     verticalAlignment = Alignment.CenterVertically,
+                 ) {
+@@ -414,13 +537,21 @@ private fun LyricRows(lines: List<LyricLine>, current: Int, onSeek: (Long) -> Un
+                 else PaddingValues(vertical = 16.dp),
+         ) {
+             itemsIndexed(lines) { index, line ->
++                val isActive = timed && follow && current == index
+                 val opacity by animateFloatAsState(
+                     when {
+                         !timed || !follow -> .85f
+                         current == index -> 1f
+-                        abs(current - index) == 1 -> .6f
+-                        else -> .4f
+-                    }, tween(260), label = "lyric",
++                        abs(current - index) == 1 -> .58f
++                        else -> .36f
++                    },
++                    tween(320, easing = FastOutSlowInEasing),
++                    label = "lyric",
++                )
++                val lineScale by animateFloatAsState(
++                    targetValue = if (!timed || !follow || isActive) 1f else 0.96f,
++                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
++                    label = "lyricScale",
+                 )
+                 val tap = line.timeMs?.let { time ->
+                     Modifier.clickable(onClickLabel = "跳转至 ${formatTime(time)}") {
+@@ -429,7 +560,13 @@ private fun LyricRows(lines: List<LyricLine>, current: Int, onSeek: (Long) -> Un
+                     }
+                 } ?: Modifier
+                 Text(
+-                    line.text, Modifier.fillMaxWidth().then(tap)
++                    line.text, Modifier.fillMaxWidth()
++                        .graphicsLayer {
++                            scaleX = lineScale
++                            scaleY = lineScale
++                            transformOrigin = TransformOrigin(0f, 0.5f)
++                        }
++                        .then(tap)
+                         .semantics { if (timed) selected = current == index }
+                         .padding(vertical = if (small) 9.dp else 14.dp),
+                     fontWeight = FontWeight.Bold, fontSize = if (small) 22.sp else 27.sp,
+diff --git a/android/app/src/test/java/com/elsterlee/neomusic/PlayerScreenTest.kt b/android/app/src/test/java/com/elsterlee/neomusic/PlayerScreenTest.kt
+index 52637f2..b1455b1 100644
+--- a/android/app/src/test/java/com/elsterlee/neomusic/PlayerScreenTest.kt
++++ b/android/app/src/test/java/com/elsterlee/neomusic/PlayerScreenTest.kt
+@@ -3,9 +3,13 @@ package com.elsterlee.neomusic
+ import android.net.Uri
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.semantics.SemanticsActions
++import androidx.compose.ui.semantics.getOrNull
+ import androidx.compose.ui.test.*
+ import androidx.compose.ui.test.junit4.createComposeRule
+ import org.junit.After
++import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertTrue
+ import org.junit.Rule
+ import org.junit.Test
+@@ -50,6 +54,34 @@ class PlayerScreenTest {
+         if (::playback.isInitialized) compose.runOnUiThread { playback.close() }
+     }
+ 
++    @Test fun shortDragSpringsBackAndLongDragDismisses() {
++        showPlayer()
++        val handle = compose.onNodeWithContentDescription("收起播放器")
++        val before = handle.fetchSemanticsNode().boundsInRoot
++        handle.performTouchInput { swipe(center, center + Offset(0f, height * 1.5f), 450) }
++        compose.waitForIdle()
++        assertFalse(dismissed)
++        assertTrue((handle.fetchSemanticsNode().boundsInRoot.center - before.center).getDistance() < 1f)
++        handle.performTouchInput { swipe(center, center + Offset(0f, height * 4f), 550) }
++        compose.runOnIdle { assertTrue(dismissed) }
++    }
++
++    @Test fun playButtonAndQueueFollowTrackChanges() {
++        showPlayer()
++        compose.onNodeWithContentDescription("暂停").assertExists()
++        compose.runOnIdle { state.value = state.value.copy(playing = false) }
++        compose.onNodeWithContentDescription("播放").assertIsDisplayed()
++        compose.onNodeWithContentDescription("暂停").assertDoesNotExist()
++        compose.onNodeWithContentDescription("播放队列").performClick()
++        compose.runOnIdle { state.value = state.value.copy(index = 1, track = second, playing = true) }
++        compose.onNodeWithContentDescription("暂停").assertIsDisplayed()
++        compose.onAllNodesWithText(second.title).assertCountEquals(2)
++        compose.onNodeWithContentDescription("隐藏队列").performClick()
++        compose.onNode(SemanticsMatcher("album opens lyrics") {
++            it.config.getOrNull(SemanticsActions.OnClick)?.label == "切换歌词"
++        }).assertIsDisplayed()
++    }
++
+     @Test fun togglesFavoriteAndShowsMixedQueue() {
+         showPlayer()
+         compose.onNodeWithText("0:01").assertIsDisplayed()

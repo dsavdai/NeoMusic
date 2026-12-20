@@ -1,0 +1,3 @@
+38c7126ba243d4d6b158f5e77e0a5b99e33eef86e31f861f3aadeb28d501ad08  NeoMusic-Android-0.1.1.apk
+75023648bdc270ab5b012727d4c20d5dc7b1f7e124a8f152ab9b915d4c1d3537  NeoMusic-Android-0.1.1-source.zip
+3471292287bea7acaf1accbc6d1cb61c2be7c5953ba304bfe3e6314a6b9a8bd2  neomusic-android-animations-0.1.1.patch
