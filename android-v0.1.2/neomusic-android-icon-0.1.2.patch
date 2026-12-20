@@ -1,0 +1,150 @@
+diff --git a/android/README.md b/android/README.md
+index c84cfaa..d7ef159 100644
+--- a/android/README.md
++++ b/android/README.md
+@@ -1,6 +1,6 @@
+ # NeoMusic for Android
+ 
+-基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.1。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
++基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.2。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
+ 
+ ## 上手
+ 
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 6e70349..3ef8679 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -11,10 +11,13 @@ android {
+         applicationId 'com.elsterlee.neomusic'
+         minSdk 26
+         targetSdk 35
+-        versionCode 2
+-        versionName '0.1.1'
++        versionCode 3
++        versionName '0.1.2'
++    }
++    buildFeatures {
++        compose true
++        buildConfig true
+     }
+-    buildFeatures { compose true }
+     compileOptions {
+         sourceCompatibility JavaVersion.VERSION_17
+         targetCompatibility JavaVersion.VERSION_17
+diff --git a/android/app/src/main/java/com/elsterlee/neomusic/AccountScreen.kt b/android/app/src/main/java/com/elsterlee/neomusic/AccountScreen.kt
+index 86234b9..4545eb7 100644
+--- a/android/app/src/main/java/com/elsterlee/neomusic/AccountScreen.kt
++++ b/android/app/src/main/java/com/elsterlee/neomusic/AccountScreen.kt
+@@ -45,7 +45,7 @@ fun AccountScreen(model: MusicModel) {
+                 model.select(Tab.HOME)
+             }
+             Heading("关于 NeoMusic")
+-            Note("Android 版 0.1.0 · 个人学习与交流\n\n非官方第三方客户端，与网易云音乐无隶属或授权关系。在线内容和播放权限取决于账号、地区及服务可用性。")
++            Note("Android 版 ${BuildConfig.VERSION_NAME} · 个人学习与交流\n\n非官方第三方客户端，与网易云音乐无隶属或授权关系。在线内容和播放权限取决于账号、地区及服务可用性。")
+             Note("登录状态由应用内的系统 WebView 保存。歌单、收藏和历史记录保存在本机，同一设备的不同登录账号共享，不会写入云端。")
+             MenuRow(Icons.Rounded.Description, "开源许可") { model.open(Page.Notice("GNU GPL v3", "GPL-3.0.txt")) }
+             MenuRow(Icons.Rounded.Code, "项目与第三方来源") { model.open(Page.Notice("项目与第三方来源", "Notices.txt")) }
+diff --git a/android/app/src/main/res/drawable/brand.xml b/android/app/src/main/res/drawable/brand.xml
+index 37df325..6098e26 100644
+--- a/android/app/src/main/res/drawable/brand.xml
++++ b/android/app/src/main/res/drawable/brand.xml
+@@ -1,6 +1,16 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+-    <path android:strokeColor="@color/ink" android:strokeWidth="5.2" android:strokeLineCap="round" android:pathData="M26,43 L38,27 M70,81 L82,65"/>
+-    <path android:strokeColor="@color/ink" android:strokeWidth="10.4" android:strokeLineCap="round" android:pathData="M29,58 L53,27 M55,81 L79,50"/>
+-    <path android:strokeColor="@color/ink" android:strokeWidth="15.5" android:strokeLineCap="round" android:pathData="M39,73 L69,35"/>
++    android:width="72dp"
++    android:height="72dp"
++    android:viewportWidth="1280"
++    android:viewportHeight="1280">
++    <path
++        android:pathData="M338,556 L250,852 M531,464 L401,896 M889,405 L756,850 M1033,473 L943,776"
++        android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round"
++        android:strokeWidth="120" />
++    <path
++        android:pathData="M741.5,332 L548,970.5"
++        android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round"
++        android:strokeWidth="124" />
+ </vector>
+diff --git a/android/app/src/main/res/drawable/launcher_foreground.xml b/android/app/src/main/res/drawable/launcher_foreground.xml
+new file mode 100644
+index 0000000..a4ded15
+--- /dev/null
++++ b/android/app/src/main/res/drawable/launcher_foreground.xml
+@@ -0,0 +1,4 @@
++<!-- The launcher masks the center 72dp of its 108dp adaptive icon layers. -->
++<inset xmlns:android="http://schemas.android.com/apk/res/android"
++    android:drawable="@drawable/brand"
++    android:inset="16.666667%" />
+diff --git a/android/app/src/main/res/drawable/widget_background.xml b/android/app/src/main/res/drawable/widget_background.xml
+index ec7c7e6..1cf941f 100644
+--- a/android/app/src/main/res/drawable/widget_background.xml
++++ b/android/app/src/main/res/drawable/widget_background.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+-    <solid android:color="@color/canvas" />
++    <solid android:color="@color/launcher_background" />
+     <corners android:radius="22dp" />
+ </shape>
+diff --git a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index a74c22b..4143119 100644
+--- a/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,4 +1,4 @@
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/canvas"/>
+-    <foreground android:drawable="@drawable/brand"/>
++    <background android:drawable="@color/launcher_background"/>
++    <foreground android:drawable="@drawable/launcher_foreground"/>
+ </adaptive-icon>
+diff --git a/android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml b/android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
+index a0e3173..f9fc0a1 100644
+--- a/android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
++++ b/android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
+@@ -1,5 +1,5 @@
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/canvas"/>
+-    <foreground android:drawable="@drawable/brand"/>
+-    <monochrome android:drawable="@drawable/brand"/>
++    <background android:drawable="@color/launcher_background"/>
++    <foreground android:drawable="@drawable/launcher_foreground"/>
++    <monochrome android:drawable="@drawable/launcher_foreground"/>
+ </adaptive-icon>
+diff --git a/android/app/src/main/res/values-night/colors.xml b/android/app/src/main/res/values-night/colors.xml
+index 517c71d..a3e3318 100644
+--- a/android/app/src/main/res/values-night/colors.xml
++++ b/android/app/src/main/res/values-night/colors.xml
+@@ -1,4 +1,3 @@
+ <resources>
+     <color name="canvas">#101014</color>
+-    <color name="ink">#FFFFFF</color>
+ </resources>
+diff --git a/android/app/src/main/res/values/theme.xml b/android/app/src/main/res/values/theme.xml
+index 47e354f..390ebf2 100644
+--- a/android/app/src/main/res/values/theme.xml
++++ b/android/app/src/main/res/values/theme.xml
+@@ -1,6 +1,6 @@
+ <resources>
+     <color name="canvas">#FFFFFF</color>
+-    <color name="ink">#101014</color>
++    <color name="launcher_background">#070607</color>
+     <style name="Theme.NeoMusic" parent="android:style/Theme.Material.Light.NoActionBar">
+         <item name="android:fontFamily">sans</item>
+         <item name="android:windowBackground">@color/canvas</item>
+diff --git a/android/app/src/main/res/xml/music_widget.xml b/android/app/src/main/res/xml/music_widget.xml
+index 54a42e4..6658715 100644
+--- a/android/app/src/main/res/xml/music_widget.xml
++++ b/android/app/src/main/res/xml/music_widget.xml
+@@ -6,7 +6,7 @@
+     android:targetCellHeight="2"
+     android:initialLayout="@layout/music_widget"
+     android:previewLayout="@layout/music_widget"
+-    android:previewImage="@drawable/brand"
++    android:previewImage="@mipmap/ic_launcher"
+     android:resizeMode="none"
+     android:updatePeriodMillis="0"
+     android:widgetCategory="home_screen" />

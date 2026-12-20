@@ -1,0 +1,3 @@
+a3de0c5efc01de67d1fd35e9ac5c51830c4b3c651b346bd48c7fbfab51829048  NeoMusic-Android-0.1.2.apk
+bf6a7919f56027de01ed1901bed3de8d9566f9cd5e2b41ee7fbf85b81600483e  NeoMusic-Android-0.1.2-source.zip
+ba0f4f715322ad1d6ebcb8fb443163ae500c3d81f58e9576bf65cad93f0a2f88  neomusic-android-icon-0.1.2.patch
