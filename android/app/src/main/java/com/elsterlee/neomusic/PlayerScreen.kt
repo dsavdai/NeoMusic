@@ -3,14 +3,26 @@ package com.elsterlee.neomusic
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,6 +45,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -49,6 +62,7 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -74,16 +88,55 @@ fun PlayerScreen(
     BackHandler { if (pane == Pane.Album) onClose() else pane = Pane.Album }
 
     val close by rememberUpdatedState(onClose)
+    val scope = rememberCoroutineScope()
+    val dragOffsetY = remember { Animatable(0f) }
     val dismiss = Modifier.pointerInput(Unit) {
-        var distance = 0f
+        val tracker = VelocityTracker()
+        val thresholdPx = 110.dp.toPx()
+        val flingVelocityPx = 900.dp.toPx()
         detectVerticalDragGestures(
-            onDragStart = { distance = 0f },
-            onVerticalDrag = { _, delta -> distance += delta },
-            onDragEnd = { if (distance > 72.dp.toPx()) close() },
+            onDragStart = { tracker.resetTracking() },
+            onVerticalDrag = { change, delta ->
+                tracker.addPosition(change.uptimeMillis, change.position)
+                scope.launch {
+                    val next = (dragOffsetY.value + delta).coerceAtLeast(0f)
+                    dragOffsetY.snapTo(next)
+                }
+            },
+            onDragCancel = {
+                scope.launch {
+                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                }
+            },
+            onDragEnd = {
+                val velocityY = tracker.calculateVelocity().y
+                if (dragOffsetY.value > thresholdPx || velocityY > flingVelocityPx) {
+                    close()
+                } else {
+                    scope.launch {
+                        dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                    }
+                }
+            },
         )
     }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Box(Modifier.fillMaxSize().then(dismiss)) {
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    val offset = dragOffsetY.value
+                    val progress = (offset / 900f).coerceIn(0f, 1f)
+                    translationY = offset
+                    val s = 1f - 0.04f * progress
+                    scaleX = s
+                    scaleY = s
+                    if (offset > 0f) {
+                        shape = RoundedCornerShape((28f * progress).dp)
+                        clip = true
+                    }
+                }
+                .then(dismiss),
+        ) {
             Backdrop(track.artwork)
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val wide = maxWidth > maxHeight && maxWidth >= 540.dp
@@ -125,13 +178,29 @@ fun PlayerScreen(
                                 }
                             }
                             if (panel || !wide) {
-                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                    when (pane) {
-                                        Pane.Album -> art()
-                                        Pane.Lyrics -> key(track.id, lyricsVersion) {
-                                            LyricsPane(track, state.positionMs, playback::seek)
+                                AnimatedContent(
+                                    targetState = pane,
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                    transitionSpec = {
+                                        (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                            scaleIn(
+                                                initialScale = 0.96f,
+                                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f),
+                                            )) togetherWith
+                                            (fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                                scaleOut(targetScale = 0.97f, animationSpec = tween(150)))
+                                    },
+                                    label = "pane",
+                                ) { targetPane ->
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        when (targetPane) {
+                                            Pane.Album -> art()
+                                            Pane.Lyrics -> key(track.id, lyricsVersion) {
+                                                LyricsPane(track, state.positionMs, playback::seek)
+                                            }
+                                            Pane.Queue -> QueuePane(state, playback)
                                         }
-                                        Pane.Queue -> QueuePane(state, playback)
                                     }
                                 }
                             }
@@ -165,8 +234,8 @@ private fun Backdrop(artwork: String?) {
             }
         }
     }
-    val top by animateColorAsState(colors.first, tween(700), label = "top")
-    val bottom by animateColorAsState(colors.second, tween(700), label = "bottom")
+    val top by animateColorAsState(colors.first, tween(900, easing = FastOutSlowInEasing), label = "top")
+    val bottom by animateColorAsState(colors.second, tween(900, easing = FastOutSlowInEasing), label = "bottom")
     Spacer(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom))))
 }
 
@@ -186,13 +255,18 @@ private fun Bitmap.sample(half: Int): Color {
 
 @Composable
 private fun AlbumArt(track: Track, playing: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if (playing) 1f else .9f, label = "cover")
+    val scale by animateFloatAsState(
+        targetValue = if (playing) 1f else .88f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
+        label = "cover",
+    )
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape(14.dp)
         Crossfade(
-            track,
-            Modifier.size(minOf(maxWidth, maxHeight)).scale(scale).shadow(18.dp, shape)
+            targetState = track,
+            modifier = Modifier.size(minOf(maxWidth, maxHeight)).scale(scale).shadow(18.dp, shape)
                 .clip(shape).clickable(onClickLabel = "切换歌词", onClick = onClick),
+            animationSpec = tween(420, easing = FastOutSlowInEasing),
             label = "album",
         ) { song ->
             Cover(song.artwork, song.title, Modifier.fillMaxSize())
@@ -247,7 +321,12 @@ private fun Transport(state: PlaybackState, playback: Playback, compact: Boolean
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "播放进度" },
                 thumb = { Spacer(Modifier.size(0.dp)) },
                 track = {
-                    Box(Modifier.fillMaxWidth().height(if (drag == null) 6.dp else 10.dp)
+                    val trackHeight by animateDpAsState(
+                        targetValue = if (drag == null) 6.dp else 11.dp,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                        label = "progressHeight",
+                    )
+                    Box(Modifier.fillMaxWidth().height(trackHeight)
                         .clip(CircleShape).background(Color.White.copy(.26f))) {
                         Spacer(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White.copy(.88f)))
                     }
@@ -280,6 +359,7 @@ private fun Transport(state: PlaybackState, playback: Playback, compact: Boolean
                 Action(
                     if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     if (state.playing) "暂停" else "播放", size = if (compact) 46.dp else 58.dp,
+                    morphIcon = true,
                     onClick = playback::toggle,
                 )
             }
@@ -310,14 +390,52 @@ private fun Modes(state: PlaybackState, playback: Playback, pane: Pane, onPane: 
 
 @Composable
 private fun Action(
-    icon: ImageVector, label: String, size: Dp = 25.dp, active: Boolean = false, onClick: () -> Unit,
+    icon: ImageVector,
+    label: String,
+    size: Dp = 25.dp,
+    active: Boolean = false,
+    morphIcon: Boolean = false,
+    onClick: () -> Unit,
 ) {
-    IconButton(onClick, Modifier.size(maxOf(48.dp, size + 8.dp))) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
+        label = "actionScale",
+    )
+    val pillColor by animateColorAsState(
+        targetValue = if (active) Color.White.copy(.22f) else Color.Transparent,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "actionPill",
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(maxOf(48.dp, size + 8.dp)).scale(scale),
+        interactionSource = interactionSource,
+    ) {
         Box(
-            Modifier.background(if (active) Color.White.copy(.22f) else Color.Transparent, RoundedCornerShape(9.dp))
+            Modifier.background(pillColor, RoundedCornerShape(9.dp))
                 .padding(4.dp),
         ) {
-            Icon(icon, label, Modifier.size(size), tint = Color.White)
+            if (morphIcon) {
+                AnimatedContent(
+                    targetState = icon to label,
+                    transitionSpec = {
+                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.65f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                            )) togetherWith
+                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.7f, animationSpec = tween(110)))
+                    },
+                    label = "iconMorph",
+                ) { (targetIcon, targetLabel) ->
+                    Icon(targetIcon, targetLabel, Modifier.size(size), tint = Color.White)
+                }
+            } else {
+                Icon(icon, label, Modifier.size(size), tint = Color.White)
+            }
         }
     }
 }
@@ -325,16 +443,21 @@ private fun Action(
 @Composable
 private fun QueuePane(state: PlaybackState, playback: Playback) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.index) { list.scrollToItem(state.index.coerceAtLeast(0)) }
+    LaunchedEffect(state.index) { list.animateScrollToItem(state.index.coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         Text("播放队列  ·  ${state.queue.size} 首", fontWeight = FontWeight.SemiBold,
             color = Color.White.copy(.8f), fontSize = 14.sp)
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             itemsIndexed(state.queue) { index, song ->
                 val current = index == state.index
+                val rowColor by animateColorAsState(
+                    targetValue = if (current) Color.White.copy(.14f) else Color.Transparent,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    label = "queueRow",
+                )
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(if (current) Color.White.copy(.14f) else Color.Transparent)
+                        .background(rowColor)
                         .clickable { playback.jump(index) }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -414,13 +537,21 @@ private fun LyricRows(lines: List<LyricLine>, current: Int, onSeek: (Long) -> Un
                 else PaddingValues(vertical = 16.dp),
         ) {
             itemsIndexed(lines) { index, line ->
+                val isActive = timed && follow && current == index
                 val opacity by animateFloatAsState(
                     when {
                         !timed || !follow -> .85f
                         current == index -> 1f
-                        abs(current - index) == 1 -> .6f
-                        else -> .4f
-                    }, tween(260), label = "lyric",
+                        abs(current - index) == 1 -> .58f
+                        else -> .36f
+                    },
+                    tween(320, easing = FastOutSlowInEasing),
+                    label = "lyric",
+                )
+                val lineScale by animateFloatAsState(
+                    targetValue = if (!timed || !follow || isActive) 1f else 0.96f,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 320f),
+                    label = "lyricScale",
                 )
                 val tap = line.timeMs?.let { time ->
                     Modifier.clickable(onClickLabel = "跳转至 ${formatTime(time)}") {
@@ -429,7 +560,13 @@ private fun LyricRows(lines: List<LyricLine>, current: Int, onSeek: (Long) -> Un
                     }
                 } ?: Modifier
                 Text(
-                    line.text, Modifier.fillMaxWidth().then(tap)
+                    line.text, Modifier.fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = lineScale
+                            scaleY = lineScale
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .then(tap)
                         .semantics { if (timed) selected = current == index }
                         .padding(vertical = if (small) 9.dp else 14.dp),
                     fontWeight = FontWeight.Bold, fontSize = if (small) 22.sp else 27.sp,

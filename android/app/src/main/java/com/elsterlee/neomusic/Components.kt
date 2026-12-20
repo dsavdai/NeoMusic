@@ -1,5 +1,19 @@
 package com.elsterlee.neomusic
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -181,28 +195,61 @@ fun Failed(retry: () -> Unit) {
 fun FloatingControls(model: MusicModel, state: PlaybackState) {
     val background = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f)
     val blue = if (isSystemInDarkTheme()) Color(0xFF70BCFF) else Color(0xFF0071DE)
+    var lastTrack by remember { mutableStateOf(state.track) }
+    if (state.track != null) lastTrack = state.track
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Paper.copy(0f), Paper.copy(.9f), Paper)))
             .padding(horizontal = Inset, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        state.track?.let { track ->
-            Surface(
-                onClick = { model.playerVisible = true }, shape = CircleShape,
-                modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth(), color = background,
-                border = BorderStroke(.5.dp, Muted.copy(.16f)), shadowElevation = 6.dp,
-            ) {
-                Row(Modifier.height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(track.artwork, track.title, Modifier.size(37.dp).clip(RoundedCornerShape(9.dp)))
-                    Spacer(Modifier.width(10.dp))
-                    TextPair(track.title, track.artist, Modifier.weight(1f))
-                    IconButton(model.playback::toggle) {
-                        if (state.buffering) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        else Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            if (state.playing) "暂停" else "播放", Modifier.size(30.dp))
+        AnimatedVisibility(
+            visible = state.track != null,
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+                expandFrom = Alignment.Bottom,
+            ) + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Bottom,
+            ) + fadeOut(tween(140)),
+        ) {
+            lastTrack?.let { track ->
+                Surface(
+                    onClick = { model.playerVisible = true }, shape = CircleShape,
+                    modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth(), color = background,
+                    border = BorderStroke(.5.dp, Muted.copy(.16f)), shadowElevation = 6.dp,
+                ) {
+                    Row(Modifier.height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(track.artwork, track.title, Modifier.size(37.dp).clip(RoundedCornerShape(9.dp)))
+                        Spacer(Modifier.width(10.dp))
+                        TextPair(track.title, track.artist, Modifier.weight(1f))
+                        IconButton(model.playback::toggle) {
+                            if (state.buffering) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            } else {
+                                AnimatedContent(
+                                    targetState = state.playing,
+                                    transitionSpec = {
+                                        (fadeIn(tween(160, easing = FastOutSlowInEasing)) +
+                                            scaleIn(
+                                                initialScale = 0.65f,
+                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                            )) togetherWith
+                                            (fadeOut(tween(100)) + scaleOut(targetScale = 0.7f, animationSpec = tween(100)))
+                                    },
+                                    label = "miniPlayPause",
+                                ) { playing ->
+                                    Icon(
+                                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        if (playing) "暂停" else "播放",
+                                        Modifier.size(30.dp),
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(model.playback::next) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(30.dp)) }
                     }
-                    IconButton(model.playback::next) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(30.dp)) }
                 }
             }
         }
@@ -213,10 +260,24 @@ fun FloatingControls(model: MusicModel, state: PlaybackState) {
             Row(Modifier.padding(5.dp)) {
                 Tab.entries.forEach { tab ->
                     val selected = model.tab == tab
-                    val tint = if (selected) blue else MaterialTheme.colorScheme.onSurface
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) blue else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "tabTint",
+                    )
+                    val pill by animateColorAsState(
+                        targetValue = if (selected) Muted.copy(.12f) else Color.Transparent,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "tabPill",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.05f else 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+                        label = "tabScale",
+                    )
                     Column(
                         Modifier.weight(1f).clip(CircleShape)
-                            .background(if (selected) Muted.copy(.12f) else Color.Transparent)
+                            .background(pill)
                             .clickable(role = Role.Tab) { model.select(tab) }
                             .semantics { this.selected = selected }
                             .padding(vertical = 6.dp),
@@ -226,7 +287,7 @@ fun FloatingControls(model: MusicModel, state: PlaybackState) {
                             Tab.HOME -> Icons.Rounded.Home
                             Tab.LIBRARY -> Icons.Rounded.LibraryMusic
                             Tab.SEARCH -> Icons.Rounded.Search
-                        }, null, Modifier.size(25.dp), tint = tint)
+                        }, null, Modifier.size(25.dp).scale(iconScale), tint = tint)
                         Text(tab.title, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }

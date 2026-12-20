@@ -6,6 +6,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -15,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,25 +82,53 @@ private fun NeoMusic(model: MusicModel) {
                 val fullscreen = page is Page.Login || page is Page.Notice
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
-                        when (page) {
-                            null -> savedTabs.SaveableStateProvider(model.tab.name) {
-                                when (model.tab) {
-                                    Tab.HOME -> HomeScreen(model, library)
-                                    Tab.LIBRARY -> LibraryScreen(model, library)
-                                    Tab.SEARCH -> SearchScreen(model, library)
+                        AnimatedContent(
+                            targetState = page to model.tab,
+                            transitionSpec = {
+                                val fade = tween<Float>(220, easing = FastOutSlowInEasing)
+                                fadeIn(fade) togetherWith fadeOut(tween(150, easing = FastOutLinearInEasing))
+                            },
+                            label = "route",
+                        ) { (targetPage, targetTab) ->
+                            when (targetPage) {
+                                null -> savedTabs.SaveableStateProvider(targetTab.name) {
+                                    when (targetTab) {
+                                        Tab.HOME -> HomeScreen(model, library)
+                                        Tab.LIBRARY -> LibraryScreen(model, library)
+                                        Tab.SEARCH -> SearchScreen(model, library)
+                                    }
                                 }
+                                Page.Account -> AccountScreen(model)
+                                Page.Login -> LoginScreen(model)
+                                is Page.Notice -> NoticeScreen(model, targetPage)
+                                is Page.Groups -> GroupScreen(model, library, targetPage.albums)
+                                is Page.Collection -> key(targetPage) { CollectionScreen(model, library, targetPage) }
                             }
-                            Page.Account -> AccountScreen(model)
-                            Page.Login -> LoginScreen(model)
-                            is Page.Notice -> NoticeScreen(model, page)
-                            is Page.Groups -> GroupScreen(model, library, page.albums)
-                            is Page.Collection -> key(page) { CollectionScreen(model, library, page) }
                         }
                     }
-                    if (!fullscreen) Box(Modifier.align(Alignment.BottomCenter)) { FloatingControls(model, state) }
+                    AnimatedVisibility(
+                        visible = !fullscreen,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(
+                            spring(dampingRatio = 0.86f, stiffness = 380f),
+                        ) { it / 2 } + fadeIn(tween(200, easing = FastOutSlowInEasing)),
+                        exit = slideOutVertically(
+                            tween(180, easing = FastOutLinearInEasing),
+                        ) { it / 2 } + fadeOut(tween(140)),
+                    ) {
+                        FloatingControls(model, state)
+                    }
                     if (model.importing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
-                if (player) {
+                AnimatedVisibility(
+                    visible = player,
+                    enter = slideInVertically(
+                        spring<IntOffset>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                    ) { it } + fadeIn(tween(220, easing = FastOutSlowInEasing)),
+                    exit = slideOutVertically(
+                        spring<IntOffset>(dampingRatio = 0.94f, stiffness = 420f),
+                    ) { it } + fadeOut(tween(180, easing = FastOutLinearInEasing)),
+                ) {
                     PlayerScreen(
                         state, model.playback, library.favorites.any { it.id == state.track?.id },
                         onFavorite = { state.track?.let { model.edit { toggleFavorite(it) } } },
