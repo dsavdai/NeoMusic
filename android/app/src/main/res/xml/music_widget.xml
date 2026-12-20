@@ -6,7 +6,7 @@
     android:targetCellHeight="2"
     android:initialLayout="@layout/music_widget"
     android:previewLayout="@layout/music_widget"
-    android:previewImage="@drawable/brand"
+    android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="none"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

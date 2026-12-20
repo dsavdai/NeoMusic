@@ -45,7 +45,7 @@ fun AccountScreen(model: MusicModel) {
                 model.select(Tab.HOME)
             }
             Heading("关于 NeoMusic")
-            Note("Android 版 0.1.0 · 个人学习与交流\n\n非官方第三方客户端，与网易云音乐无隶属或授权关系。在线内容和播放权限取决于账号、地区及服务可用性。")
+            Note("Android 版 ${BuildConfig.VERSION_NAME} · 个人学习与交流\n\n非官方第三方客户端，与网易云音乐无隶属或授权关系。在线内容和播放权限取决于账号、地区及服务可用性。")
             Note("登录状态由应用内的系统 WebView 保存。歌单、收藏和历史记录保存在本机，同一设备的不同登录账号共享，不会写入云端。")
             MenuRow(Icons.Rounded.Description, "开源许可") { model.open(Page.Notice("GNU GPL v3", "GPL-3.0.txt")) }
             MenuRow(Icons.Rounded.Code, "项目与第三方来源") { model.open(Page.Notice("项目与第三方来源", "Notices.txt")) }

@@ -1,6 +1,6 @@
 # NeoMusic for Android
 
-基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.1。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
+基于 [Fab1e2000/NeoMusic](https://github.com/Fab1e2000/NeoMusic/tree/8e3dcd5fa52e6c3f318a99d4ecf8e4379337c7e8) 的独立 Android 移植版，版本 0.1.2。支持 Android 8.0（API 26）及更高版本。采用 Kotlin、Jetpack Compose 和 Media3，使用 Android 系统文件选择器、媒体会话和桌面小组件。无需 iOS 工程或自建服务器。
 
 ## 上手
 

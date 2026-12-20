@@ -1,0 +1,4 @@
+<!-- The launcher masks the center 72dp of its 108dp adaptive icon layers. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/brand"
+    android:inset="16.666667%" />

@@ -1,6 +1,6 @@
 <resources>
     <color name="canvas">#FFFFFF</color>
-    <color name="ink">#101014</color>
+    <color name="launcher_background">#070607</color>
     <style name="Theme.NeoMusic" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">@color/canvas</item>
