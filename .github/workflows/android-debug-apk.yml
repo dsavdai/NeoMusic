@@ -1,0 +1,67 @@
+name: Android Debug APK
+
+on:
+  push:
+    branches:
+      - android
+      - android-**
+    paths:
+      - "android/**"
+      - ".github/workflows/android-debug-apk.yml"
+  pull_request:
+    branches:
+      - android
+    paths:
+      - "android/**"
+      - ".github/workflows/android-debug-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test and build Debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeoMusic-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Publish unpacked APK to Pre-release
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-v0.1.3-preview"
+          APK="NeoMusic-android-v0.1.3-preview-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "NeoMusic Android 0.1.3 Preview · 全屏播放器弹簧动画" \
+              --notes "基于 android-v0.1.2 构建的全屏播放器弹簧滑入/滑出预览版，直接下载 APK 安装即可，无需解压。"
+          fi

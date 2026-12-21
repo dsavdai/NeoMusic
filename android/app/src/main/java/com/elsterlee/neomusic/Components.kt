@@ -15,6 +15,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +32,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -192,11 +197,17 @@ fun Failed(retry: () -> Unit) {
 }
 
 @Composable
-fun FloatingControls(model: MusicModel, state: PlaybackState) {
+fun FloatingControls(
+    model: MusicModel,
+    state: PlaybackState,
+    sheetController: PlayerSheetController? = null,
+    containerHeightPx: () -> Float = { 0f },
+) {
     val background = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f)
     val blue = if (isSystemInDarkTheme()) Color(0xFF70BCFF) else Color(0xFF0071DE)
     var lastTrack by remember { mutableStateOf(state.track) }
     if (state.track != null) lastTrack = state.track
+    val heightProvider by rememberUpdatedState(containerHeightPx)
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Paper.copy(0f), Paper.copy(.9f), Paper)))
             .padding(horizontal = Inset, vertical = 10.dp),
@@ -215,10 +226,66 @@ fun FloatingControls(model: MusicModel, state: PlaybackState) {
             ) + fadeOut(tween(140)),
         ) {
             lastTrack?.let { track ->
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val pressScale by animateFloatAsState(
+                    targetValue = if (pressed) 0.97f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                    label = "miniPress",
+                )
+                val swipeUpModifier = if (sheetController != null) {
+                    Modifier.pointerInput(sheetController) {
+                        val tracker = VelocityTracker()
+                        val thresholdPx = 110.dp.toPx()
+                        val flingVelocityPx = 750.dp.toPx()
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                tracker.resetTracking()
+                                sheetController.beginDrag()
+                            },
+                            onVerticalDrag = { change, delta ->
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                val h = heightProvider().takeIf { it > 1f } ?: (size.height * 12f)
+                                sheetController.dragBy(delta, h)
+                            },
+                            onDragCancel = {
+                                sheetController.cancelDrag(restoreExpanded = false)
+                            },
+                            onDragEnd = {
+                                val velocityY = tracker.calculateVelocity().y
+                                val h = heightProvider().takeIf { it > 1f } ?: (size.height * 12f)
+                                val opened = sheetController.endDrag(
+                                    velocityYPx = velocityY,
+                                    containerHeightPx = h,
+                                    fromExpanded = false,
+                                    dismissThresholdPx = thresholdPx,
+                                    flingVelocityPx = flingVelocityPx,
+                                )
+                                if (opened) model.playerVisible = true
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                }
                 Surface(
-                    onClick = { model.playerVisible = true }, shape = CircleShape,
-                    modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth(), color = background,
-                    border = BorderStroke(.5.dp, Muted.copy(.16f)), shadowElevation = 6.dp,
+                    onClick = { model.playerVisible = true },
+                    shape = CircleShape,
+                    interactionSource = interactionSource,
+                    modifier = Modifier.widthIn(max = 530.dp).fillMaxWidth()
+                        .graphicsLayer {
+                            val p = (sheetController?.progress ?: 0f).coerceIn(0f, 1f)
+                            val handoff = (p / 0.35f).coerceIn(0f, 1f)
+                            val s = pressScale * (1f - 0.05f * handoff)
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - handoff
+                            translationY = 10.dp.toPx() * handoff
+                        }
+                        .then(swipeUpModifier),
+                    color = background,
+                    border = BorderStroke(.5.dp, Muted.copy(.16f)),
+                    shadowElevation = 6.dp,
                 ) {
                     Row(Modifier.height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Cover(track.artwork, track.title, Modifier.size(37.dp).clip(RoundedCornerShape(9.dp)))
