@@ -77,6 +77,7 @@ fun PlayerScreen(
     onMenu: (Track) -> Unit,
     onClose: () -> Unit,
     lyricsVersion: Int = 0,
+    sheetController: PlayerSheetController? = null,
 ) {
     val track = state.track
     if (track == null) {
@@ -85,56 +86,93 @@ fun PlayerScreen(
     }
     var pane by rememberSaveable { mutableStateOf(Pane.Album) }
     fun switchTo(next: Pane) { pane = if (pane == next) Pane.Album else next }
-    BackHandler { if (pane == Pane.Album) onClose() else pane = Pane.Album }
+    BackHandler(enabled = sheetController?.isActive ?: true) {
+        if (pane == Pane.Album) onClose() else pane = Pane.Album
+    }
 
     val close by rememberUpdatedState(onClose)
     val scope = rememberCoroutineScope()
     val dragOffsetY = remember { Animatable(0f) }
-    val dismiss = Modifier.pointerInput(Unit) {
+    val dismiss = Modifier.pointerInput(sheetController) {
         val tracker = VelocityTracker()
         val thresholdPx = 110.dp.toPx()
-        val flingVelocityPx = 900.dp.toPx()
+        val flingVelocityPx = 750.dp.toPx()
         detectVerticalDragGestures(
-            onDragStart = { tracker.resetTracking() },
+            onDragStart = {
+                tracker.resetTracking()
+                if (sheetController != null) {
+                    sheetController.beginDrag()
+                } else {
+                    scope.launch { dragOffsetY.stop() }
+                }
+            },
             onVerticalDrag = { change, delta ->
                 tracker.addPosition(change.uptimeMillis, change.position)
-                scope.launch {
-                    val next = (dragOffsetY.value + delta).coerceAtLeast(0f)
-                    dragOffsetY.snapTo(next)
+                if (sheetController != null) {
+                    sheetController.dragBy(delta, size.height.toFloat())
+                } else {
+                    scope.launch {
+                        val next = (dragOffsetY.value + delta).coerceAtLeast(0f)
+                        dragOffsetY.snapTo(next)
+                    }
                 }
             },
             onDragCancel = {
-                scope.launch {
-                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                if (sheetController != null) {
+                    sheetController.cancelDrag(restoreExpanded = true)
+                } else {
+                    scope.launch {
+                        dragOffsetY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 380f))
+                    }
                 }
             },
             onDragEnd = {
                 val velocityY = tracker.calculateVelocity().y
-                if (dragOffsetY.value > thresholdPx || velocityY > flingVelocityPx) {
-                    close()
+                if (sheetController != null) {
+                    val stayOpen = sheetController.endDrag(
+                        velocityYPx = velocityY,
+                        containerHeightPx = size.height.toFloat(),
+                        fromExpanded = true,
+                        dismissThresholdPx = thresholdPx,
+                        flingVelocityPx = flingVelocityPx,
+                    )
+                    if (!stayOpen) close()
                 } else {
-                    scope.launch {
-                        dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                    if (dragOffsetY.value > thresholdPx || velocityY > flingVelocityPx) {
+                        close()
+                    } else {
+                        scope.launch {
+                            dragOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 380f),
+                                initialVelocity = velocityY.coerceIn(-4000f, 4000f),
+                            )
+                        }
                     }
                 }
             },
         )
     }
+    val standaloneTransform = if (sheetController == null) {
+        Modifier.graphicsLayer {
+            val offset = dragOffsetY.value
+            val progress = (offset / 900f).coerceIn(0f, 1f)
+            translationY = offset
+            val s = 1f - 0.04f * progress
+            scaleX = s
+            scaleY = s
+            if (offset > 0f) {
+                shape = RoundedCornerShape((28f * progress).dp)
+                clip = true
+            }
+        }
+    } else {
+        Modifier
+    }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer {
-                    val offset = dragOffsetY.value
-                    val progress = (offset / 900f).coerceIn(0f, 1f)
-                    translationY = offset
-                    val s = 1f - 0.04f * progress
-                    scaleX = s
-                    scaleY = s
-                    if (offset > 0f) {
-                        shape = RoundedCornerShape((28f * progress).dp)
-                        clip = true
-                    }
-                }
+                .then(standaloneTransform)
                 .then(dismiss),
         ) {
             Backdrop(track.artwork)
